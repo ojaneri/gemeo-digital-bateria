@@ -54,6 +54,12 @@
 </header>
 <main>
 <aside>
+  <h2>Exemplos prontos</h2>
+  <select id="exemplo">
+    <option value="">Escolha um exemplo…</option>
+  </select>
+  <p class="nota" id="exemplo_desc" style="margin:8px 0 0"></p>
+
   <h2>Uso da bateria</h2>
   <label>Perfil de corrente</label>
   <select id="perfil">
@@ -424,11 +430,50 @@ function executar(animar) {
   };
   desenhar();
 }
-ids.forEach(i => $(i).addEventListener("input", rotulos));
+// ---------- exemplos pre-definidos ----------
+const EXEMPLOS = [
+  { nome: "1. Célula sadia: nenhum alarme",
+    desc: "Sem falha. Mostra que, com limiares calibrados na linha de base, nem o gêmeo nem o BMS convencional disparam: zero falso alarme.",
+    cfg: { perfil: "urbano", falha: "nenhuma", ipico: 6, dur: 12, tamb: 25, intens: 50, ini: 2, erro: 8, ruido: 1 } },
+  { nome: "2. Curto interno grave: BMS detecta por subtensão",
+    desc: "Curto de 20 Ω (≈ 185 mA) no ensaio de pulsos. O gêmeo percebe a autodescarga logo após o início; o BMS convencional só reage quando a tensão cai abaixo de 2,5 V.",
+    cfg: { perfil: "hppc", falha: "isc", ipico: 6, dur: 12, tamb: 25, intens: 100, ini: 2, erro: 8, ruido: 1 } },
+  { nome: "3. Curto interno moderado em 24 h: BMS detecta só no fim",
+    desc: "Curto de ≈ 50 Ω. O BMS convencional alarma por subtensão cerca de 15 h depois do gêmeo.",
+    cfg: { perfil: "hppc", falha: "isc", ipico: 6, dur: 24, tamb: 25, intens: 80, ini: 2, erro: 8, ruido: 1 } },
+  { nome: "4. Sensor de tensão com deriva: BMS detecta sobretensão",
+    desc: "O sensor passa a ler cada vez mais alto (≈ 12 mV/h). O gêmeo vê o resíduo crescer nos repousos; o BMS convencional só alarma quando a leitura falsa passa de 4,23 V na recarga.",
+    cfg: { perfil: "urbano", falha: "derivaV", ipico: 6, dur: 12, tamb: 25, intens: 60, ini: 2, erro: 8, ruido: 1 } },
+  { nome: "5. Arrefecimento falho em dia quente: BMS detecta sobretemperatura",
+    desc: "Ambiente a 45 °C, ciclagem a 4 A e resistência térmica 6× maior. O gêmeo nota o aquecimento anormal em minutos; o BMS convencional espera a célula passar de 55 °C.",
+    cfg: { perfil: "constante", falha: "arref", ipico: 10, dur: 12, tamb: 45, intens: 100, ini: 2, erro: 8, ruido: 1, tmax: 55 } },
+  { nome: "6. Curto interno soft: BMS não detecta",
+    desc: "Curto de 200 Ω (≈ 18 mA) no uso urbano. Nada passa dos limites fixos em 12 h, mas o gêmeo estima a corrente de fuga.",
+    cfg: { perfil: "urbano", falha: "isc", ipico: 6, dur: 12, tamb: 25, intens: 50, ini: 2, erro: 8, ruido: 1 } },
+  { nome: "7. Conexão degradada: BMS não detecta",
+    desc: "+16 mΩ no contato. O gêmeo percebe no primeiro pulso, pela razão de resistência (D3).",
+    cfg: { perfil: "hppc", falha: "conexao", ipico: 6, dur: 12, tamb: 25, intens: 50, ini: 2, erro: 8, ruido: 1 } },
+  { nome: "8. Offset no sensor de corrente: BMS não detecta",
+    desc: "O sensor lê 105 mA a mais. A contagem de carga do BMS deriva; o gêmeo vê a tensão de repouso divergir do esperado.",
+    cfg: { perfil: "urbano", falha: "offsetI", ipico: 6, dur: 12, tamb: 25, intens: 50, ini: 2, erro: 8, ruido: 1 } },
+  { nome: "9. Gêmeo mal ajustado (erro de modelo de 25 %)",
+    desc: "Mesmo curto do exemplo 6, mas com o gêmeo 25 % diferente da célula. Os limiares precisam subir e a detecção atrasa: a qualidade do modelo é o que dá a antecipação.",
+    cfg: { perfil: "urbano", falha: "isc", ipico: 6, dur: 12, tamb: 25, intens: 50, ini: 2, erro: 25, ruido: 1 } },
+];
+EXEMPLOS.forEach((e, i) => { const o = document.createElement("option"); o.value = i; o.textContent = e.nome; $("exemplo").appendChild(o); });
+$("exemplo").addEventListener("change", () => {
+  const e = EXEMPLOS[$("exemplo").value]; if (!e) { $("exemplo_desc").textContent = ""; return; }
+  const c = Object.assign({ vmin: 2.5, tmax: 55 }, e.cfg);
+  for (const k of Object.keys(c)) $(k).value = c[k];
+  $("autocal").checked = true;
+  $("exemplo_desc").textContent = e.desc;
+  rotulos(); executar(true);
+});
+ids.forEach(i => $(i).addEventListener("input", () => { rotulos(); $("exemplo").value = ""; $("exemplo_desc").textContent = ""; }));
 $("rodar").onclick = () => executar(true);
 $("instant").onclick = () => executar(false);
 window.addEventListener("resize", () => res && executar(false));
-rotulos(); executar(false);
+$("exemplo").value = "1"; $("exemplo").dispatchEvent(new Event("change"));
 </script>
 </body>
 </html>
