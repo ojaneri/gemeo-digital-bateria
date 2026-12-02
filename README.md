@@ -24,6 +24,8 @@ Trabalho final da disciplina **EL41L: Tópicos Especiais em Processamento de Ene
 
 ## Simulador interativo (para a apresentação)
 
+**Online:** https://ojaneri.github.io/simulador-gemeo-bateria/
+
 `simulador/index.html` roda no navegador, sem instalar nada. Ele usa os parâmetros identificados do ensaio real e permite escolher:
 
 - perfil de uso (veículo urbano, pulsos HPPC, ciclagem), corrente de pico, duração e temperatura ambiente;
