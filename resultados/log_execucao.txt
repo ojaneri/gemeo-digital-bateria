@@ -1,0 +1,37 @@
+1) Identificacao
+      soc      R0      R1     tau1      R2       tau2      d0    rmse  b0  b1
+0  0.0493  0.0191  0.0451  34.4344  0.0865   975.8212  0.0200  0.0121  53  57
+1  0.1462  0.0201  0.0304  44.1908  0.0364  1322.5226  0.0107  0.0027  49  53
+2  0.2459  0.0190  0.0149  31.7525  0.0109   469.4117 -0.0011  0.0025  43  49
+3  0.3457  0.0190  0.0145  30.3398  0.0042   371.9208 -0.0007  0.0019  37  43
+4  0.4455  0.0192  0.0131  25.9213  0.0059   343.9853 -0.0007  0.0022  31  37
+5  0.5453  0.0186  0.0109  17.5654  0.0101   332.2546 -0.0004  0.0022  25  31
+6  0.6450  0.0186  0.0135  20.3934  0.0033   479.7232  0.0002  0.0023  19  25
+7  0.7448  0.0198  0.0176  27.1564  0.0059   884.4194 -0.0009  0.0037  13  19
+8  0.8474  0.0181  0.0104  13.4882  0.0103   323.6953  0.0006  0.0024   9  13
+9  0.9500  0.0211  0.0179  24.3356  0.0001    60.0000 -0.0022  0.0042   5   9
+  termico: Cth=180.3 J/K Rth=5.38 K/W dU/dT=4.37e-05 V/K (RMSE 0.61 K)
+  figura: 01_dados_ensaio.png
+  figura: 02_parametros.png
+2) Validacao do gemeo
+  {'HPPC (identificação)': {'rmse_V_mV': 3.4917294860193566, 'max_V_mV': 84.77475993276951, 'rmse_T_K': 0.31941851301589147}, '5 A contínuo (validação)': {'rmse_V_mV': 24.725129415887416, 'max_V_mV': 80.10588440811173, 'rmse_T_K': 0.7043483618148221}}
+  figura: 03_validacao.png
+  figura: 04_ekf.png
+3) Cenarios de falha sobre os dados reais
+  limiares: {'D1': 0.0093, 'D2': 0.0369, 'D3_base': 0.9758, 'D3': 0.1, 'D4': 1.7655}
+   {'falha': 'F1 — Sensor de tensão com deriva (+3 mV/h)', 'inicio_h': 1.5, 'atrasos_h': {'D1': 3.7678005555555565, 'D2': None, 'D3': None, 'D4': None}, 'gemeo_h': 3.7678005555555565, 'convencional_h': None}
+  figura: 05_falha_F1.png
+   {'falha': 'F2 — Curto interno soft (R_isc = 100 Ω)', 'inicio_h': 1.5, 'atrasos_h': {'D1': 1.1338930555555549, 'D2': 2.8833519444444446, 'D3': None, 'D4': None}, 'gemeo_h': 1.1338930555555549, 'convencional_h': 6.740628055555556}
+  figura: 05_falha_F2.png
+   {'falha': 'F2b — Curto interno soft (R_isc = 300 Ω)', 'inicio_h': 1.5, 'atrasos_h': {'D1': 2.902802499999999, 'D2': None, 'D3': None, 'D4': None}, 'gemeo_h': 2.902802499999999, 'convencional_h': None}
+  figura: 05_falha_F2b.png
+   {'falha': 'F3 — Conexão degradada (+6 mΩ ≈ +30 % R0)', 'inicio_h': 1.5, 'atrasos_h': {'D1': None, 'D2': None, 'D3': 0.23007333333333269, 'D4': None}, 'gemeo_h': 0.23007333333333269, 'convencional_h': None}
+  figura: 05_falha_F3.png
+   {'falha': 'F4 — Falha de arrefecimento (Rth × 3)', 'inicio_h': 1.5, 'atrasos_h': {'D1': None, 'D2': None, 'D3': None, 'D4': 6.848405833333333}, 'gemeo_h': 6.848405833333333, 'convencional_h': None}
+  figura: 05_falha_F4.png
+  falsos alarmes (validacao): {'D1': False, 'D2': False, 'D3': False, 'D4': False}
+  figura: 06_resumo_deteccao.png
+4) Cenario de 30 dias (ISC progressivo)
+  {'dia_inicio': 10, 'limiar_mA': 2.2392661066154, 'gemeo_dia': 10.311666666666667, 'gemeo_R_isc': 2744.855260359231, 'conv_dia': 29.75849537037037, 'conv_R_isc': 10.71301745593836}
+  figura: 07_longo_prazo_isc.png
+Pronto.

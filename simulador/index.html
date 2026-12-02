@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gêmeo Digital de Bateria: Detecção Precoce de Falhas</title>
+<style>
+  :root {
+    --bg: #0f172a; --painel: #111c33; --cartao: #16233f; --borda: #24365c;
+    --texto: #e2e8f0; --fraco: #94a3b8; --med: #e2e8f0; --gemeo: #60a5fa;
+    --falha: #f87171; --ok: #4ade80; --conv: #c084fc; --amarelo: #fbbf24;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--texto); }
+  header { padding: 14px 22px 10px; border-bottom: 1px solid var(--borda); display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; }
+  header h1 { font-size: 20px; margin: 0; font-weight: 600; }
+  header span { color: var(--fraco); font-size: 13px; }
+  main { display: grid; grid-template-columns: 330px 1fr; min-height: calc(100vh - 52px); }
+  aside { background: var(--painel); border-right: 1px solid var(--borda); padding: 14px 16px; overflow-y: auto; max-height: calc(100vh - 52px); }
+  aside h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--fraco); margin: 16px 0 8px; }
+  aside h2:first-child { margin-top: 0; }
+  label { display: block; font-size: 13px; margin: 8px 0 2px; }
+  label b { float: right; color: var(--amarelo); font-weight: 600; }
+  input[type=range] { width: 100%; accent-color: var(--gemeo); }
+  select { width: 100%; padding: 6px; background: var(--cartao); color: var(--texto); border: 1px solid var(--borda); border-radius: 6px; font-size: 13px; }
+  .chk { display: flex; gap: 8px; align-items: center; font-size: 13px; margin-top: 8px; }
+  .botoes { display: flex; gap: 8px; margin-top: 14px; }
+  button { flex: 1; padding: 9px; border: 0; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; }
+  .prim { background: var(--gemeo); color: #0b1220; }
+  .sec { background: var(--cartao); color: var(--texto); border: 1px solid var(--borda); }
+  section.conteudo { padding: 14px 18px; overflow-y: auto; max-height: calc(100vh - 52px); }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 12px; }
+  .kpi { background: var(--cartao); border: 1px solid var(--borda); border-radius: 10px; padding: 10px 12px; }
+  .kpi small { color: var(--fraco); font-size: 12px; display: block; }
+  .kpi div { font-size: 22px; font-weight: 700; margin-top: 2px; }
+  .kpi em { font-style: normal; font-size: 12px; color: var(--fraco); }
+  .graf { background: var(--cartao); border: 1px solid var(--borda); border-radius: 10px; padding: 8px 10px 4px; margin-bottom: 10px; }
+  .graf h3 { margin: 0 0 2px; font-size: 13px; font-weight: 600; }
+  .graf h3 span { color: var(--fraco); font-weight: 400; }
+  canvas { width: 100%; height: 150px; display: block; }
+  .leg { font-size: 12px; color: var(--fraco); display: flex; gap: 14px; flex-wrap: wrap; margin: 2px 0 10px; }
+  .leg i { display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin-right: 4px; }
+  .arq { width: 100%; height: auto; margin-bottom: 8px; }
+  .nota { font-size: 12px; color: var(--fraco); line-height: 1.45; }
+  .log { font-family: Consolas, monospace; font-size: 12px; background: #0b1324; border: 1px solid var(--borda); border-radius: 8px; padding: 8px; max-height: 140px; overflow-y: auto; }
+  .log .a { color: var(--ok); } .log .c { color: var(--conv); } .log .f { color: var(--falha); }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } aside, section.conteudo { max-height: none; } .kpis { grid-template-columns: 1fr 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Gêmeo Digital de Bateria: detecção precoce de falhas</h1>
+  <span>Célula INR21700 · modelo 2RC + térmico identificados do ensaio HPPC real (FZJ/DigiBatt, 25 °C)</span>
+</header>
+<main>
+<aside>
+  <h2>Uso da bateria</h2>
+  <label>Perfil de corrente</label>
+  <select id="perfil">
+    <option value="urbano">Veículo urbano (dirige, estaciona, recarrega)</option>
+    <option value="hppc">Pulsos tipo HPPC (laboratório)</option>
+    <option value="constante">Ciclagem (descarga constante + carga CC-CV)</option>
+  </select>
+  <label>Corrente de pico <b id="v_ipico"></b></label>
+  <input type="range" id="ipico" min="1" max="10" step="0.5" value="6">
+  <label>Duração da simulação <b id="v_dur"></b></label>
+  <input type="range" id="dur" min="2" max="24" step="1" value="12">
+  <label>Temperatura ambiente <b id="v_tamb"></b></label>
+  <input type="range" id="tamb" min="0" max="45" step="1" value="25">
+
+  <h2>Falha injetada na célula "física"</h2>
+  <label>Tipo de falha</label>
+  <select id="falha">
+    <option value="isc">Curto interno soft (ISC)</option>
+    <option value="conexao">Conexão degradada (resistência extra)</option>
+    <option value="derivaV">Sensor de tensão com deriva</option>
+    <option value="offsetI">Sensor de corrente com offset</option>
+    <option value="arref">Falha de arrefecimento (Rth maior)</option>
+    <option value="nenhuma">Nenhuma (célula sadia)</option>
+  </select>
+  <label id="l_int">Intensidade <b id="v_int"></b></label>
+  <input type="range" id="intens" min="0" max="100" step="1" value="50">
+  <label>Início da falha <b id="v_ini"></b></label>
+  <input type="range" id="ini" min="0.5" max="12" step="0.5" value="2">
+
+  <h2>Realismo (gêmeo ≠ célula)</h2>
+  <label>Erro de modelo do gêmeo <b id="v_erro"></b></label>
+  <input type="range" id="erro" min="0" max="25" step="1" value="8">
+  <label>Ruído do sensor de tensão <b id="v_ruido"></b></label>
+  <input type="range" id="ruido" min="0" max="5" step="0.5" value="1">
+
+  <h2>Camada de diagnóstico</h2>
+  <div class="chk"><input type="checkbox" id="autocal" checked><span>Calibrar limiares numa rodada sadia (linha de base)</span></div>
+  <label>Limiar D1: resíduo em repouso <b id="v_d1"></b></label>
+  <input type="range" id="d1" min="2" max="40" step="0.5" value="9">
+  <label>Limiar D3: variação de R <b id="v_d3"></b></label>
+  <input type="range" id="d3" min="3" max="50" step="1" value="10">
+  <label>Limiar D4: resíduo térmico <b id="v_d4"></b></label>
+  <input type="range" id="d4" min="0.3" max="5" step="0.1" value="1.8">
+  <h2>BMS convencional (limites fixos)</h2>
+  <label>Tensão mínima / máxima <b id="v_vlim"></b></label>
+  <input type="range" id="vmin" min="2.3" max="3.0" step="0.05" value="2.5">
+  <label>Temperatura máxima <b id="v_tmax"></b></label>
+  <input type="range" id="tmax" min="40" max="70" step="1" value="55">
+
+  <div class="botoes">
+    <button class="prim" id="rodar">▶ Simular</button>
+    <button class="sec" id="instant">Resultado direto</button>
+  </div>
+  <p class="nota" style="margin-top:12px">A célula "física" é simulada com parâmetros diferentes do gêmeo (erro de modelo), ruído e a falha escolhida.
+  O gêmeo recebe apenas o que um BMS mede (V, I, T) e compara o comportamento esperado com o medido.</p>
+</aside>
+
+<section class="conteudo">
+  <svg class="arq" viewBox="0 0 1000 120" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, sans-serif" font-size="13">
+    <defs><marker id="s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#94a3b8"/></marker></defs>
+    <g fill="#16233f" stroke="#24365c">
+      <rect x="5" y="20" width="150" height="80" rx="10"/><rect x="200" y="20" width="140" height="80" rx="10"/>
+      <rect x="385" y="10" width="250" height="100" rx="10" stroke="#60a5fa"/><rect x="680" y="20" width="140" height="80" rx="10"/>
+      <rect x="865" y="20" width="130" height="80" rx="10"/>
+    </g>
+    <g fill="#e2e8f0" text-anchor="middle">
+      <text x="80" y="52" font-weight="600">Célula física</text><text x="80" y="72" fill="#94a3b8">+ falha injetada</text>
+      <text x="270" y="52" font-weight="600">Sensores do BMS</text><text x="270" y="72" fill="#94a3b8">V · I · T (com ruído)</text>
+      <text x="510" y="36" font-weight="600" fill="#60a5fa">Gêmeo digital</text>
+      <text x="510" y="58" fill="#94a3b8">2RC elétrico + térmico 1 nó</text>
+      <text x="510" y="78" fill="#94a3b8">mesma corrente medida → V e T esperados</text>
+      <text x="510" y="98" fill="#94a3b8">ressincroniza SOC no fim da carga</text>
+      <text x="750" y="52" font-weight="600">Resíduos</text><text x="750" y="72" fill="#94a3b8">D1 · D2 · D3 · D4</text>
+      <text x="930" y="52" font-weight="600">Decisão</text><text x="930" y="72" fill="#94a3b8">limiar → alarme</text>
+    </g>
+    <g stroke="#94a3b8" stroke-width="1.6" marker-end="url(#s)">
+      <line x1="155" y1="60" x2="198" y2="60"/><line x1="340" y1="60" x2="383" y2="60"/>
+      <line x1="635" y1="60" x2="678" y2="60"/><line x1="820" y1="60" x2="863" y2="60"/>
+    </g>
+  </svg>
+
+  <div class="kpis">
+    <div class="kpi"><small>Falha começa em</small><div id="k_ini">—</div><em id="k_falha"></em></div>
+    <div class="kpi"><small>Gêmeo digital detecta</small><div id="k_gem" style="color:var(--ok)">—</div><em id="k_gemq"></em></div>
+    <div class="kpi"><small>BMS convencional detecta</small><div id="k_conv" style="color:var(--conv)">—</div><em id="k_convq"></em></div>
+    <div class="kpi"><small>Antecipação do gêmeo</small><div id="k_ant" style="color:var(--amarelo)">—</div><em>janela para intervir</em></div>
+  </div>
+  <div class="leg">
+    <span><i style="background:var(--med)"></i>medido</span><span><i style="background:var(--gemeo)"></i>gêmeo / indicador</span>
+    <span><i style="background:var(--falha)"></i>início da falha</span><span><i style="background:var(--ok)"></i>alarme do gêmeo</span>
+    <span><i style="background:var(--conv)"></i>alarme convencional</span><span><i style="background:var(--amarelo)"></i>limiar</span>
+  </div>
+  <div class="graf"><h3>Tensão terminal <span>célula medida × previsão do gêmeo</span></h3><canvas id="cV"></canvas></div>
+  <div class="graf"><h3>Corrente e SOC <span>corrente medida (A, + descarga) · SOC × 10 real (branco) e do gêmeo (azul)</span></h3><canvas id="cI"></canvas></div>
+  <div class="graf"><h3>D1: resíduo de tensão em repouso <span>(mV) e D2: autodescarga estimada (mA, laranja, escala à direita)</span></h3><canvas id="cD1"></canvas></div>
+  <div class="graf"><h3>D3: resistência medida / resistência do gêmeo <span>na partida de cada pulso</span></h3><canvas id="cD3"></canvas></div>
+  <div class="graf"><h3>D4: resíduo térmico <span>T medida − T do gêmeo (K, média de 15 min)</span></h3><canvas id="cD4"></canvas></div>
+  <div class="graf"><h3>Registro de eventos</h3><div class="log" id="log"></div></div>
+</section>
+</main>
+
+<script src="parametros.js"></script>
+<script>
+"use strict";
+// ---------- utilidades ----------
+const $ = id => document.getElementById(id);
+function rng(seed) { return function () { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+  t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function gauss(r) { let u = 0, v = 0; while (u === 0) u = r(); while (v === 0) v = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+function interp(x, xs, ys) { if (x <= xs[0]) return ys[0] + (x - xs[0]) * (ys[1] - ys[0]) / (xs[1] - xs[0]);
+  const n = xs.length; if (x >= xs[n - 1]) return ys[n - 1] + (x - xs[n - 1]) * (ys[n - 1] - ys[n - 2]) / (xs[n - 1] - xs[n - 2]);
+  let i = 1; while (xs[i] < x) i++; const w = (x - xs[i - 1]) / (xs[i] - xs[i - 1]); return ys[i - 1] * (1 - w) + ys[i] * w; }
+function interpC(x, xs, ys) { return interp(Math.min(Math.max(x, xs[0]), xs[xs.length - 1]), xs, ys); }
+
+// ---------- modelo (mesma estrutura do codigo Python) ----------
+function modelo(esc) {   // esc: fator de erro de modelo (planta) ou 0 (gemeo)
+  const P = PARAM;
+  return {
+    Q: P.Q * (1 - 0.1 * esc), dUdT: P.dUdT * (1 + esc), Cth: P.Cth * (1 + esc), Rth: P.Rth * (1 + 0.5 * esc),
+    ocv: s => interp(s, P.soc_ocv, P.v_ocv) + 0.01 * esc,
+    docv: s => Math.max(0.05, (interp(s + 0.01, P.soc_ocv, P.v_ocv) - interp(s - 0.01, P.soc_ocv, P.v_ocv)) / 0.02),
+    p: s => [interpC(s, P.soc_par, P.R0) * (1 + esc), interpC(s, P.soc_par, P.R1) * (1 + esc),
+             interpC(s, P.soc_par, P.tau1) * (1 - esc), interpC(s, P.soc_par, P.R2) * (1 + 1.5 * esc),
+             interpC(s, P.soc_par, P.tau2) * (1 + esc)]
+  };
+}
+
+// ---------- perfis ----------
+function perfilCorrente(tipo, ipico, n, r) {
+  const I = new Float64Array(n), modo = new Int8Array(n);   // modo: 0 repouso, 1 uso, 2 carga
+  if (tipo === "constante") {   // ciclagem: descarga constante -> repouso -> carga CC-CV -> repouso
+    let k = 0; const Id = Math.min(ipico * 0.4, PARAM.Q), td = Math.round(0.7 * PARAM.Q / Id * 3600);
+    const bloco = [[td, Id, 1], [1800, 0, 0], [3.0 * 3600, 0, 2], [1800, 0, 0]];
+    while (k < n) for (const [d, v, mo] of bloco) for (let j = 0; j < d && k < n; j++, k++) { I[k] = v; modo[k] = mo; }
+    return { I, modo };
+  }
+  if (tipo === "hppc") {
+    let k = 0;
+    const bloco = [[600, 0], [10, ipico], [40, 0], [10, -ipico * 0.75], [300, 0], [720, ipico * 0.4], [1500, 0]];
+    while (k < n) for (const [d, v] of bloco) for (let j = 0; j < d && k < n; j++, k++) { I[k] = v; modo[k] = v === 0 ? 0 : 1; }
+    return { I, modo };
+  }
+  // urbano: 25 min dirigindo, 20 min estacionado; carga programada a cada 6 h
+  let k = 0;
+  while (k < n) {
+    const fimDir = k + 1500;
+    while (k < fimDir && k < n) {
+      const u = r(); let d, v;
+      if (u < 0.25) { d = 5 + 30 * r(); v = ipico * (0.4 + 0.6 * r()); }
+      else if (u < 0.6) { d = 20 + 100 * r(); v = ipico * (0.07 + 0.2 * r()); }
+      else if (u < 0.8) { d = 5 + 30 * r(); v = -ipico * (0.1 + 0.3 * r()); }
+      else { d = 5 + 40 * r(); v = 0; }
+      for (let j = 0; j < d && k < n; j++, k++) { I[k] = v; modo[k] = 1; }
+    }
+    for (let j = 0; j < 1200 && k < n; j++, k++) { I[k] = 0; modo[k] = 0; }
+    if (k % 21600 < 2700 && k > 3600) for (let j = 0; j < 4800 && k < n; j++, k++) { I[k] = 0; modo[k] = 2; }
+  }
+  return { I, modo };
+}
+
+// ---------- simulacao: celula fisica + gemeo + diagnostico ----------
+function simular(cfg, comFalha) {
+  const r = rng(12345), n = Math.round(cfg.dur * 3600), dt = 1;
+  const planta = modelo(cfg.erro), gem = modelo(0);
+  const { I: Ireq, modo } = perfilCorrente(cfg.perfil, cfg.ipico, n, r);
+  const kf = Math.round(cfg.ini * 3600), x = cfg.intens / 100, tipo = comFalha ? cfg.falha : "nenhuma";
+  // parametros da falha a partir da intensidade
+  const Risc = 2000 * Math.pow(20 / 2000, x);              // 2000 ohm ... 20 ohm
+  const Rcon = 0.002 + 0.028 * x;                        // +2 ... +30 mOhm
+  const deriva = (1 + 19 * x) / 3600 * 1e-3;             // 1 ... 20 mV/h
+  const offI = 0.01 + 0.19 * x;                          // 10 ... 200 mA
+  const fRth = 1.5 + 4.5 * x;                            // Rth x1.5 ... x6
+  const desc = { isc: `R_isc = ${Risc.toFixed(0)} Ω (${(3.7 / Risc * 1000).toFixed(1)} mA)`, conexao: `+${(Rcon * 1000).toFixed(1)} mΩ`,
+    derivaV: `${(deriva * 3600e3).toFixed(1)} mV/h`, offsetI: `${(offI * 1000).toFixed(0)} mA`, arref: `Rth × ${fRth.toFixed(1)}`, nenhuma: "—" }[tipo];
+
+  const out = { t: new Float64Array(n), Vm: new Float64Array(n), Vg: new Float64Array(n), Im: new Float64Array(n),
+    socR: new Float64Array(n), socG: new Float64Array(n), Tm: new Float64Array(n), Tg: new Float64Array(n),
+    d1: [], d2: [], d3: [], d4: new Float64Array(n), desc, kf, tipo };
+  let s = 0.98, v1 = 0, v2 = 0, T = cfg.tamb, cv = false;
+  let sg = 0.98, g1 = 0, g2 = 0, Tg = cfg.tamb;
+  let corte = false, convK = null, convMsg = "";
+  let repDesde = 0, ultRep = -1, somaT = 0, filaT = [];
+  for (let k = 0; k < n; k++) {
+    const ativa = k >= kf;
+    let [R0, R1, t1, R2, t2] = planta.p(s);
+    if (tipo === "conexao" && ativa) R0 += Rcon;
+    const ocv = planta.ocv(s) + planta.dUdT * (T - 25);
+    // corrente aplicada (com protecoes simples do proprio sistema)
+    let Ik = Ireq[k];
+    if (modo[k] === 2) { Ik = -0.5 * PARAM.Q; if (ocv - v1 - v2 - R0 * Ik >= 4.2 || cv) { cv = true; Ik = Math.min(0, -(4.2 - (ocv - v1 - v2)) / R0); } }
+    else cv = false;
+    if (corte && Ik > 0) Ik = 0;
+    if (Ik > 0 && sg < 0.10) Ik = 0;   // BMS limita o SOC minimo (estimado) em 10 %
+    if (Ik < 0 && modo[k] !== 2 && ocv - v1 - v2 - R0 * Ik > 4.2) Ik = 0;
+    let Vt = ocv - v1 - v2 - R0 * Ik;
+    if (Ik > 0 && Vt < cfg.vmin) { corte = true; Ik = 0; Vt = ocv - v1 - v2; }
+    const Iisc = (tipo === "isc" && ativa) ? Vt / Risc : 0;
+    const It = Ik + Iisc; Vt = ocv - v1 - v2 - R0 * It;
+    // medicoes
+    let Vm = Vt + gauss(r) * cfg.ruido * 1e-3 + ((tipo === "derivaV" && ativa) ? deriva * (k - kf) : 0);
+    const Im = Ik + ((tipo === "offsetI" && ativa) ? offI : 0) + (Ik !== 0 ? gauss(r) * 0.005 : 0);
+    const Tm = T + gauss(r) * 0.03;
+    // gemeo (so ve Im)
+    const [G0, G1, gt1, G2, gt2] = gem.p(sg);
+    const ocvg = gem.ocv(sg), Vg = ocvg - g1 - g2 - G0 * Im;
+    out.t[k] = k / 3600; out.Vm[k] = Vm; out.Vg[k] = Vg; out.Im[k] = Im; out.socR[k] = s; out.socG[k] = sg; out.Tm[k] = Tm; out.Tg[k] = Tg;
+    // BMS convencional
+    if (convK === null && (Vm < cfg.vmin || Vm > 4.23 || Tm > cfg.tmax)) { convK = k; convMsg = Vm < cfg.vmin ? "subtensão" : Vm > 4.23 ? "sobretensão" : "sobretemperatura"; }
+    // D1/D2: residuo no ultimo minuto de repousos >= 5 min
+    // repouso = veiculo parado / contator aberto (estado conhecido pelo BMS)
+    if (modo[k] === 0 || (modo[k] === 1 && Ireq[k] === 0 && cfg.perfil !== "urbano")) { if (repDesde < 0) repDesde = k; } else {
+      if (repDesde >= 0 && k - repDesde >= 300 && sg > 0.2) {
+        let m = 0; for (let j = k - 60; j < k; j++) m += out.Vm[j] - out.Vg[j]; m /= 60;
+        out.d1.push([k - 1, m * 1e3, m / gem.docv(sg)]);
+        const pts = out.d1.filter(p => (k - p[0]) <= 3 * 3600);
+        if (pts.length >= 3 && (pts[pts.length - 1][0] - pts[0][0]) >= 3600) {
+          let mx = 0, my = 0; pts.forEach(p => { mx += p[0]; my += p[2]; }); mx /= pts.length; my /= pts.length;
+          let sxy = 0, sxx = 0; pts.forEach(p => { sxy += (p[0] - mx) * (p[2] - my); sxx += (p[0] - mx) ** 2; });
+          out.d2.push([k - 1, -sxy / sxx * gem.Q * 3600 * 1000]);
+        }
+      }
+      repDesde = -1;
+    }
+    // D3: partida de pulso
+    // (na simulacao V e I estao alinhados na mesma amostra)
+    if (k >= 1 && Ireq[k - 1] === 0 && Math.abs(Ik) > 2.0 && sg > 0.2) {
+      const dVg = Vg - out.Vg[k - 1];
+      if (Math.abs(dVg) > 0.01) out.d3.push([k, (Vm - out.Vm[k - 1]) / dVg]);
+    }
+    // D4
+    filaT.push(Tm - Tg); somaT += Tm - Tg; if (filaT.length > 900) somaT -= filaT.shift(); out.d4[k] = somaT / filaT.length;
+    // ---- avanca planta
+    const q = It * (ocv - Vt) + It * (T + 273.15) * planta.dUdT + Iisc * Vt + ((tipo === "conexao" && ativa) ? 0 : 0);
+    const Rth = planta.Rth * ((tipo === "arref" && ativa) ? fRth : 1);
+    T += dt / planta.Cth * (q - (T - cfg.tamb) / Rth);
+    const a1 = Math.exp(-dt / t1), a2 = Math.exp(-dt / t2);
+    s -= It * dt / (3600 * planta.Q); v1 = a1 * v1 + R1 * (1 - a1) * It; v2 = a2 * v2 + R2 * (1 - a2) * It;
+    // ---- avanca gemeo
+    const qg = Im * (ocvg - Vg) + Im * (Tg + 273.15) * gem.dUdT;
+    Tg += dt / gem.Cth * (qg - (Tg - cfg.tamb) / gem.Rth);
+    const b1 = Math.exp(-dt / gt1), b2 = Math.exp(-dt / gt2);
+    sg -= Im * dt / (3600 * gem.Q); g1 = b1 * g1 + G1 * (1 - b1) * Im; g2 = b2 * g2 + G2 * (1 - b2) * Im;
+    // ressincronizacao no fim da carga CV (SOC = 100 %)
+    if (modo[k] === 2 && cv && Ik === 0) sg = 1.0;
+  }
+  out.convK = convK; out.convMsg = convMsg;
+  return out;
+}
+
+function calibrar(sadio) {
+  const base = sadio.d3.length ? sadio.d3.map(p => p[1]).sort((a, b) => a - b)[Math.floor(sadio.d3.length / 2)] : 1;
+  const max = (arr, f) => arr.reduce((m, p) => Math.max(m, f(p)), 0);
+  return { d1: Math.max(1.5 * max(sadio.d1, p => Math.abs(p[1])), 2), d2: Math.max(1.5 * max(sadio.d2, p => p[1]), 5),
+    base, d3: Math.max(1.5 * max(sadio.d3, p => Math.abs(p[1] / base - 1)) * 100, 5),
+    d4: Math.max(2 * sadio.d4.reduce((m, v) => Math.max(m, Math.abs(v)), 0), 0.4) };
+}
+
+function detectar(o, lim) {
+  const al = [];
+  const a1 = o.d1.find(p => Math.abs(p[1]) > lim.d1); if (a1) al.push([a1[0], "D1 resíduo em repouso"]);
+  const a2 = o.d2.find(p => p[1] > lim.d2); if (a2) al.push([a2[0], "D2 autodescarga (ISC)"]);
+  const a3 = o.d3.find(p => Math.abs(p[1] / lim.base - 1) * 100 > lim.d3); if (a3) al.push([a3[0], "D3 resistência"]);
+  let a4 = -1; for (let k = 0; k < o.d4.length; k++) if (Math.abs(o.d4[k]) > lim.d4) { a4 = k; break; } if (a4 >= 0) al.push([a4, "D4 térmico"]);
+  al.sort((a, b) => a[0] - b[0]);
+  return al;
+}
+
+// ---------- graficos (canvas) ----------
+function grafico(cv, kmax, o, series, extra) {
+  const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+  cv.width = W * dpr; cv.height = H * dpr; const c = cv.getContext("2d"); c.scale(dpr, dpr);
+  const m = { l: 46, r: extra.dir ? 46 : 10, t: 8, b: 20 }, w = W - m.l - m.r, h = H - m.t - m.b;
+  const xmax = o.t[o.t.length - 1];
+  let ymin = Infinity, ymax = -Infinity;
+  series.forEach(s => { if (s.dir) return; for (let i = 0; i < s.x.length; i++) { if (s.x[i] > (o.t[kmax] ?? xmax)) break; const y = s.y[i]; if (isFinite(y)) { ymin = Math.min(ymin, y); ymax = Math.max(ymax, y); } } });
+  (extra.h || []).forEach(v => { ymin = Math.min(ymin, v); ymax = Math.max(ymax, v); });
+  if (!isFinite(ymin)) { ymin = 0; ymax = 1; } if (ymax - ymin < 1e-9) { ymax += 1; ymin -= 1; }
+  const pad = (ymax - ymin) * 0.08; ymin -= pad; ymax += pad;
+  const X = x => m.l + x / xmax * w, Y = y => m.t + h - (y - ymin) / (ymax - ymin) * h;
+  c.font = "11px Segoe UI"; c.fillStyle = "#94a3b8"; c.strokeStyle = "#24365c"; c.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) { const y = ymin + (ymax - ymin) * i / 4; c.beginPath(); c.moveTo(m.l, Y(y)); c.lineTo(m.l + w, Y(y)); c.stroke();
+    c.fillText(Math.abs(y) >= 100 ? y.toFixed(0) : y.toFixed(Math.abs(ymax - ymin) < 0.5 ? 3 : 2), 2, Y(y) + 4); }
+  const passo = xmax > 12 ? 2 : 1;
+  for (let x = 0; x <= xmax + 1e-9; x += passo) c.fillText(x + " h", X(x) - 8, H - 5);
+  const css = v => getComputedStyle(document.body).getPropertyValue(v);
+  (extra.h || []).forEach(v => { c.strokeStyle = css("--amarelo"); c.setLineDash([4, 4]); c.beginPath(); c.moveTo(m.l, Y(v)); c.lineTo(m.l + w, Y(v)); c.stroke(); c.setLineDash([]); });
+  const tAtual = o.t[Math.min(kmax, o.t.length - 1)];
+  series.forEach(s => {
+    let yd = Y;
+    if (s.dir) { let a = Infinity, b = -Infinity; s.y.forEach(v => { a = Math.min(a, v); b = Math.max(b, v); }); (s.h || []).forEach(v => { a = Math.min(a, v); b = Math.max(b, v); });
+      if (!isFinite(a)) return; if (b - a < 1e-9) { b += 1; a -= 1; } const p = (b - a) * .08; a -= p; b += p; yd = y => m.t + h - (y - a) / (b - a) * h;
+      c.fillStyle = s.cor; for (let i = 0; i <= 4; i++) { const y = a + (b - a) * i / 4; c.fillText(y.toFixed(0), m.l + w + 4, yd(y) + 4); }
+      (s.h || []).forEach(v => { c.strokeStyle = s.cor; c.setLineDash([2, 3]); c.beginPath(); c.moveTo(m.l, yd(v)); c.lineTo(m.l + w, yd(v)); c.stroke(); c.setLineDash([]); }); }
+    c.strokeStyle = s.cor; c.fillStyle = s.cor; c.lineWidth = s.lw || 1.2; c.setLineDash(s.dash || []);
+    if (s.pontos) { for (let i = 0; i < s.x.length; i++) { if (s.x[i] > tAtual) break; c.beginPath(); c.arc(X(s.x[i]), yd(s.y[i]), 2.6, 0, 7); c.fill(); }
+      c.beginPath(); let first = true; for (let i = 0; i < s.x.length; i++) { if (s.x[i] > tAtual) break; first ? c.moveTo(X(s.x[i]), yd(s.y[i])) : c.lineTo(X(s.x[i]), yd(s.y[i])); first = false; } c.globalAlpha = .5; c.stroke(); c.globalAlpha = 1; }
+    else { const passo = Math.max(1, Math.floor(s.x.length / (w * 2))); c.beginPath();
+      for (let i = 0; i < s.x.length && s.x[i] <= tAtual; i += passo) i === 0 ? c.moveTo(X(s.x[i]), yd(s.y[i])) : c.lineTo(X(s.x[i]), yd(s.y[i])); c.stroke(); }
+    c.setLineDash([]);
+  });
+  const vl = (x, cor, d) => { if (x === null || x === undefined || x > tAtual) return; c.strokeStyle = cor; c.lineWidth = 2; c.setLineDash(d || []); c.beginPath(); c.moveTo(X(x), m.t); c.lineTo(X(x), m.t + h); c.stroke(); c.setLineDash([]); };
+  if (o.tipo !== "nenhuma") vl(o.kf / 3600, css("--falha"));
+  if (o.alarmes && o.alarmes.length) vl(o.alarmes[0][0] / 3600, css("--ok"));
+  if (o.convK !== null) vl(o.convK / 3600, css("--conv"), [6, 4]);
+}
+
+// ---------- interface ----------
+const ids = ["perfil", "ipico", "dur", "tamb", "falha", "intens", "ini", "erro", "ruido", "d1", "d3", "d4", "vmin", "tmax", "autocal"];
+function lerCfg() {
+  return { perfil: $("perfil").value, ipico: +$("ipico").value, dur: +$("dur").value, tamb: +$("tamb").value, falha: $("falha").value,
+    intens: +$("intens").value, ini: +$("ini").value, erro: +$("erro").value / 100, ruido: +$("ruido").value,
+    d1: +$("d1").value, d3: +$("d3").value, d4: +$("d4").value, vmin: +$("vmin").value, tmax: +$("tmax").value, autocal: $("autocal").checked };
+}
+function rotulos() {
+  const c = lerCfg();
+  $("v_ipico").textContent = c.ipico + " A (" + (c.ipico / PARAM.Q).toFixed(1) + "C)"; $("v_dur").textContent = c.dur + " h";
+  $("v_tamb").textContent = c.tamb + " °C"; $("v_ini").textContent = c.ini + " h"; $("v_erro").textContent = (c.erro * 100).toFixed(0) + " %";
+  $("v_ruido").textContent = c.ruido + " mV"; $("v_d1").textContent = c.d1 + " mV"; $("v_d3").textContent = c.d3 + " %"; $("v_d4").textContent = c.d4 + " K";
+  $("v_vlim").textContent = c.vmin.toFixed(2) + " / 4,23 V"; $("v_tmax").textContent = c.tmax + " °C";
+  const x = c.intens / 100;
+  $("v_int").textContent = { isc: `R_isc ${(2000 * Math.pow(0.01, x)).toFixed(0)} Ω`, conexao: `+${(2 + 28 * x).toFixed(1)} mΩ`, derivaV: `${(1 + 19 * x).toFixed(1)} mV/h`,
+    offsetI: `${(10 + 190 * x).toFixed(0)} mA`, arref: `Rth × ${(1.5 + 4.5 * x).toFixed(1)}`, nenhuma: "—" }[c.falha];
+  ["d1", "d3", "d4"].forEach(i => $(i).disabled = c.autocal);
+}
+let anim = null, res = null;
+function fh(k) { if (k === null || k === undefined) return null; return k / 3600; }
+function fmt(h) { return h === null ? "não detectou" : (h < 1 ? (h * 60).toFixed(0) + " min" : h.toFixed(2).replace(".", ",") + " h"); }
+function executar(animar) {
+  if (anim) cancelAnimationFrame(anim);
+  const cfg = lerCfg();
+  const sadio = simular(cfg, false);
+  let lim;
+  if (cfg.autocal) { lim = calibrar(sadio); $("d1").value = lim.d1.toFixed(1); $("d3").value = Math.round(lim.d3); $("d4").value = lim.d4.toFixed(1); rotulos(); }
+  else lim = { d1: cfg.d1, d2: 5, d3: cfg.d3, d4: cfg.d4, base: calibrar(sadio).base };
+  const o = simular(cfg, true); o.lim = lim; o.alarmes = detectar(o, lim);
+  res = o;
+  const ini = o.tipo === "nenhuma" ? null : o.kf / 3600;
+  const g = o.alarmes.length ? o.alarmes[0][0] / 3600 : null, cv = fh(o.convK);
+  const N = o.t.length;
+  let k = animar ? 0 : N - 1;
+  const passo = Math.max(1, Math.round(N / 420));
+  const desenhar = () => {
+    const tA = o.t[Math.min(k, N - 1)];
+    $("k_ini").textContent = ini === null ? "sem falha" : ini.toFixed(1).replace(".", ",") + " h"; $("k_falha").textContent = $("falha").selectedOptions[0].text + " · " + o.desc;
+    const gv = g !== null && g <= tA, cvv = cv !== null && cv <= tA;
+    $("k_gem").textContent = gv ? fmt(ini !== null ? Math.max(0, g - ini) : g) + (ini !== null ? " após" : "") : (k >= N - 1 ? "não detectou" : "monitorando…");
+    $("k_gemq").textContent = gv ? "indicador " + o.alarmes[0][1] + " · t = " + g.toFixed(2).replace(".", ",") + " h" : "";
+    $("k_conv").textContent = cvv ? fmt(ini !== null ? Math.max(0, cv - ini) : cv) + (ini !== null ? " após" : "") : (k >= N - 1 ? "não detectou" : "monitorando…");
+    $("k_convq").textContent = cvv ? o.convMsg + " · t = " + cv.toFixed(2).replace(".", ",") + " h" : "";
+    $("k_ant").textContent = (gv && ini !== null) ? (cv !== null && cvv ? fmt(cv - g) : (k >= N - 1 ? "> " + fmt(o.t[N - 1] - g) : "…")) : "—";
+    const sub = (x) => x;
+    grafico($("cV"), k, o, [{ x: o.t, y: o.Vm, cor: "#e2e8f0", lw: 1 }, { x: o.t, y: o.Vg, cor: "#60a5fa", dash: [5, 3], lw: 1.2 }], {});
+    grafico($("cI"), k, o, [{ x: o.t, y: o.Im, cor: "#94a3b8", lw: .8 }, { x: o.t, y: o.socR.map(v => v * 10), cor: "#e2e8f0", lw: 1.5 },
+      { x: o.t, y: o.socG.map(v => v * 10), cor: "#60a5fa", dash: [5, 3], lw: 1.5 }], {});
+    grafico($("cD1"), k, o, [{ x: o.d1.map(p => p[0] / 3600), y: o.d1.map(p => p[1]), cor: "#60a5fa", pontos: true },
+      { x: o.d2.map(p => p[0] / 3600), y: o.d2.map(p => p[1]), cor: "#fbbf24", pontos: true, dir: true, h: [lim.d2] }], { h: [lim.d1, -lim.d1], dir: true });
+    grafico($("cD3"), k, o, [{ x: o.d3.map(p => p[0] / 3600), y: o.d3.map(p => p[1] / lim.base), cor: "#60a5fa", pontos: true }], { h: [1 + lim.d3 / 100, 1 - lim.d3 / 100] });
+    grafico($("cD4"), k, o, [{ x: o.t, y: o.d4, cor: "#f87171" }], { h: [lim.d4, -lim.d4] });
+    let log = "";
+    const ev = [];
+    if (ini !== null) ev.push([o.kf, `<span class="f">t = ${(o.kf / 3600).toFixed(2)} h · falha inicia: ${o.desc}</span>`]);
+    o.alarmes.forEach(a => ev.push([a[0], `<span class="a">t = ${(a[0] / 3600).toFixed(2)} h · ALARME GÊMEO: ${a[1]}</span>`]));
+    if (o.convK !== null) ev.push([o.convK, `<span class="c">t = ${(o.convK / 3600).toFixed(2)} h · BMS convencional: ${o.convMsg}</span>`]);
+    ev.sort((a, b) => a[0] - b[0]).forEach(e => { if (e[0] <= k) log += e[1] + "<br>"; });
+    log += `<span>limiares em uso: D1 ${lim.d1.toFixed(1)} mV · D2 ${lim.d2.toFixed(0)} mA · D3 ${lim.d3.toFixed(0)} % · D4 ${lim.d4.toFixed(2)} K${cfg.autocal ? " (calibrados na rodada sadia)" : ""}</span>`;
+    $("log").innerHTML = log;
+    if (k < N - 1) { k = Math.min(N - 1, k + passo); anim = requestAnimationFrame(desenhar); }
+  };
+  desenhar();
+}
+ids.forEach(i => $(i).addEventListener("input", rotulos));
+$("rodar").onclick = () => executar(true);
+$("instant").onclick = () => executar(false);
+window.addEventListener("resize", () => res && executar(false));
+rotulos(); executar(false);
+</script>
+</body>
+</html>
